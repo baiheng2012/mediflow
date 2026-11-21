@@ -1,0 +1,38 @@
+# ============================================================
+# MediFlow 基础设施编排文件
+# 作用：一条命令启动所有中间件。目前只有 Postgres 和 Redis，
+#       后续步骤会往里追加 Kafka、MLflow、Grafana 等。
+# ============================================================
+services:
+  postgres:
+    image: postgres:16
+    container_name: mediflow-postgres
+    environment:
+      POSTGRES_USER: mediflow          # 数据库超级用户名
+      POSTGRES_PASSWORD: mediflow123   # 学习用密码，真实环境必须改
+      POSTGRES_DB: postgres            # 默认库，业务库由 init.sql 创建
+    ports:
+      - "5432:5432"                    # 宿主机端口:容器端口（若本机已装 PG 占用了 5432，改成 5433:5432）
+    volumes:
+      - pgdata:/var/lib/postgresql/data                              # 数据持久化，容器删除数据还在
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql  # 首次启动时自动执行
+    healthcheck:                       # 健康检查：其他服务可据此等待数据库就绪
+      test: ["CMD-SHELL", "pg_isready -U mediflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: mediflow-redis
+    command: redis-server --appendonly yes   # 开启 AOF 持久化
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

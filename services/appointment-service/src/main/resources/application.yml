@@ -1,0 +1,25 @@
+server:
+  port: 8081                      # 本服务端口
+
+spring:
+  application:
+    name: appointment-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/appointment_db   # 若改了端口映射，这里同步改
+    username: mediflow
+    password: mediflow123
+  jpa:
+    hibernate:
+      ddl-auto: update            # 启动时自动建表/改表。学习阶段方便；生产应改用 Flyway 做版本化迁移
+    open-in-view: false           # 关闭 OSIV，避免请求结束前一直占用数据库连接
+    properties:
+      hibernate.format_sql: true
+    show-sql: true                # 控制台打印 SQL，调试时很有用，稳定后可关
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html        # 文档页面：http://localhost:8081/swagger-ui.html
