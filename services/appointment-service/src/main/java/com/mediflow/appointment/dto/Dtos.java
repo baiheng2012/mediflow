@@ -22,7 +22,11 @@ public final class Dtos {
             @NotNull @Min(1) Integer totalQuota) {}
 
     /** 预约请求（第 2 步接入 JWT 后，patientId 会改为从 token 中获取） */
-    public record BookRequest(
+    /**public record BookRequest(
             @NotNull Long scheduleId,
-            @NotNull Long patientId) {}
+            @NotNull Long patientId) {}*/
+        /** 预约请求：患者身份来自网关写入的 X-User-Id 头，不再由前端传入 */
+    public record BookRequest(@NotNull Long scheduleId) {}
+
+
 }

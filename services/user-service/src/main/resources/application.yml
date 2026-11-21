@@ -1,0 +1,24 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: user-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/user_db
+    username: mediflow
+    password: mediflow123
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    show-sql: true
+
+# JWT 配置
+# secret：HS256 签名密钥，至少 32 字节。user-service 签发、gateway 验签，两边必须一致。
+#   写法 ${JWT_SECRET:默认值} 表示优先读环境变量 JWT_SECRET，没有就用默认值。
+#   真实环境必须通过环境变量注入，绝不能把密钥写进代码仓库。
+# expire-minutes：token 有效期（分钟）
+jwt:
+  secret: ${JWT_SECRET:mediflow-dev-secret-key-change-me-0123456789}
+  expire-minutes: 120

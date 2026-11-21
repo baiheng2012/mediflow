@@ -87,11 +87,16 @@ public class AppointmentService {
         return appointmentRepo.save(a);
     }
 
-    /** 取消预约：数据库先改状态并归还号，提交成功后再释放 Redis */
-    public Appointment cancel(Long appointmentId) {
+  
+    /** 取消预约：先校验这条预约属于当前用户；数据库先改状态并归还号，提交成功后再释放 Redis */
+    public Appointment cancel(Long appointmentId, Long userId) {
         Appointment a = tx.execute(status -> {
             Appointment found = appointmentRepo.findById(appointmentId)
                     .orElseThrow(() -> new BizException(HttpStatus.NOT_FOUND, "预约不存在"));
+            // 越权检查：只能取消自己的预约
+            if (!found.getPatientId().equals(userId)) {
+                throw new BizException(HttpStatus.FORBIDDEN, "无权取消他人的预约");
+            }
             if (found.getStatus() == AppointmentStatus.CANCELLED) {
                 return found;   // 幂等：重复取消不报错
             }
@@ -103,6 +108,8 @@ public class AppointmentService {
         stockService.release(a.getScheduleId(), a.getPatientId());
         return a;
     }
+
+
 
     /** 查询某患者的所有预约 */
     public List<Appointment> listByPatient(Long patientId) {
