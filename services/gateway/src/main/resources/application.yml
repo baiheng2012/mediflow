@@ -6,6 +6,8 @@ spring:
     name: gateway
   cloud:
     gateway:
+      httpclient:
+        response-timeout: 120s       
       routes:
         # 路由规则：请求路径匹配 predicates，就转发到 uri
         # 路径 /** 同时匹配 "/api/auth" 本身以及其下所有子路径
@@ -17,7 +19,10 @@ spring:
           uri: http://localhost:8081
           predicates:
             - Path=/api/schedules/**,/api/appointments/**
-
+        - id: triage-agent             # ← 新增
+          uri: http://localhost:8001
+          predicates:
+            - Path=/api/triage/**
 # 必须与 user-service 的 jwt.secret 完全一致，否则验签永远失败
 jwt:
   secret: ${JWT_SECRET:mediflow-dev-secret-key-change-me-0123456789}
