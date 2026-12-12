@@ -26,4 +26,9 @@ public interface FhirResourceRepository extends JpaRepository<FhirResourceEntity
     @Modifying(flushAutomatically = true)
     @Query("delete from FhirResourceEntity r where r.recordId = :recordId")
     int purgeByRecordId(@Param("recordId") Long recordId);
+
+    /** 某患者指定类型的全部资源，按时间倒序（同一时间则按病历 id 倒序，保证"最新"是确定的） */
+    List<FhirResourceEntity> findByPatientIdAndResourceTypeOrderByEffectiveAtDescRecordIdDesc(
+            Long patientId, String resourceType);
+
 }

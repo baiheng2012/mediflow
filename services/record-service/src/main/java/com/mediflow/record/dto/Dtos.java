@@ -25,4 +25,7 @@ public final class Dtos {
     public record RecordView(
             Long id, Long patientId, String status, String failureReason, String content,
             Instant recordedAt, Instant createdAt, Instant processedAt, List<TimelineItem> items) {}
+
+    /** 某指标的最新值（供风险预测服务使用） */
+    public record LatestObservation(Double value, String unit, Instant effectiveAt) {}
 }

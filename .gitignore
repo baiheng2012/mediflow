@@ -5,3 +5,6 @@ target/
 __pycache__/
 .venv/
 .env
+services/risk-service/mlartifacts/
+services/risk-service/training/data/
+services/risk-service/models/

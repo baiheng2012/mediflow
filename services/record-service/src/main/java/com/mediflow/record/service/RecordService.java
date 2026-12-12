@@ -21,6 +21,7 @@ import org.hl7.fhir.r4.model.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mediflow.record.dto.Dtos.LatestObservation;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -166,4 +167,23 @@ public class RecordService {
         return resourceRepo.findByPatientIdAndCodeOrderByEffectiveAtAsc(patientId, code).stream()
                 .map(RecordService::toItem).toList();
     }
+
+    /**
+     * 某患者每个指标（按 LOINC 编码）的最新值。
+     * 因为结果按时间倒序，putIfAbsent 保留的就是每个编码最先出现的（最新的）一条。
+     * 注意：会读取该患者全部 Observation；数据量大了需要改成数据库层的 DISTINCT ON 查询。
+     */
+    public Map<String, LatestObservation> latestObservations(Long patientId) {
+        Map<String, LatestObservation> out = new LinkedHashMap<>();
+        for (FhirResourceEntity e : resourceRepo
+                .findByPatientIdAndResourceTypeOrderByEffectiveAtDescRecordIdDesc(patientId, "Observation")) {
+            if (e.getCode() == null || e.getValueNumber() == null) {
+                continue;   // 没有标准编码或没有数值的不参与预测
+            }
+            out.putIfAbsent(e.getCode(), new LatestObservation(e.getValueNumber(), e.getUnit(), e.getEffectiveAt()));
+        }
+        return out;
+    }
+
+
 }

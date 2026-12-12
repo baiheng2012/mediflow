@@ -31,6 +31,11 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
+# 服务间调用的共享令牌（risk-service 带上它才能访问 /internal/**）
+# 真实环境应通过环境变量注入，并配合网络隔离
+internal:
+  token: ${INTERNAL_TOKEN:mediflow-internal-dev-token}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
