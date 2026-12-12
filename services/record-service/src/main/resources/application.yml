@@ -1,0 +1,36 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: record-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/record_db
+    username: mediflow
+    password: mediflow123
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all                      # 等所有副本确认，最可靠
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true     # 幂等生产者：网络重试不会产生重复消息
+        # Kafka 宕机时尽快失败，不要让发件箱的定时任务线程卡住一分钟
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 8000
+    consumer:
+      group-id: record-service
+      auto-offset-reset: earliest    # 新消费组从最早的消息开始，不丢启动前的消息
+      enable-auto-commit: false      # 由 Spring 在处理完成后提交
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
