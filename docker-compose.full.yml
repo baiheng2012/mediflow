@@ -164,6 +164,7 @@ services:
       MODELS_DIR: /app/models
     volumes:
       - ./services/risk-service/models:/app/models:ro   # 本地兜底模型（训练后生成）
+      - ./services/risk-service/mlartifacts:/app/mlartifacts:ro
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}

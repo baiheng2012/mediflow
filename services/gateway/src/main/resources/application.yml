@@ -30,5 +30,5 @@ spring:
           predicates:
             - Path=/api/risk/**
 # 必须与 user-service 的 jwt.secret 完全一致，否则验签永远失败
-jwt:
+jwt:  
   secret: ${JWT_SECRET:mediflow-dev-secret-key-change-me-0123456789}
