@@ -4,3 +4,4 @@ CREATE DATABASE appointment_db;   -- 预约服务
 CREATE DATABASE user_db;          -- 用户服务（第 2 步）
 CREATE DATABASE record_db;        -- 病历服务（第 4 步）
 CREATE DATABASE mlflow_db;        -- MLflow 元数据（第 5 步）
+CREATE DATABASE risk_db;   -- 风险预测服务

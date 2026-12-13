@@ -1,0 +1,177 @@
+# 完整栈：docker compose -f docker-compose.full.yml up -d --build
+# 与开发用 docker-compose.yml 使用不同的容器名、卷和端口，两者不要同时运行。
+
+x-java: &java-common
+  restart: unless-stopped
+  networks: [mediflow]
+  environment: &java-env
+    SPRING_DATASOURCE_USERNAME: mediflow
+    SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?请先创建 .env}
+    SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    SPRING_DATA_REDIS_HOST: redis
+    JWT_SECRET: ${JWT_SECRET:?请先创建 .env}
+    INTERNAL_TOKEN: ${INTERNAL_TOKEN:?请先创建 .env}
+
+x-python: &python-common
+  restart: unless-stopped
+  networks: [mediflow]
+  extra_hosts:
+    - "host.docker.internal:host-gateway"      # Linux 上让容器能访问宿主机（Ollama）
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: mf-postgres
+    restart: unless-stopped
+    networks: [mediflow]
+    environment:
+      POSTGRES_USER: mediflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先创建 .env}
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata_full:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mediflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: mf-redis
+    restart: unless-stopped
+    networks: [mediflow]
+    command: redis-server --appendonly yes
+    volumes: [redisdata_full:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: mf-kafka
+    restart: unless-stopped
+    networks: [mediflow]
+    ports:
+      - "9092:9092"                            # 宿主机调试用
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 双监听：容器内用 kafka:29092，宿主机用 localhost:9092
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+    volumes: [kafkadata_full:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # ---------------- Java 服务 ----------------
+  user-service:
+    <<: *java-common
+    build: {context: ., dockerfile: infra/docker/java.Dockerfile, args: {SERVICE: user-service}}
+    container_name: mf-user
+    environment:
+      <<: *java-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/user_db
+    depends_on: {postgres: {condition: service_healthy}}
+
+  appointment-service:
+    <<: *java-common
+    build: {context: ., dockerfile: infra/docker/java.Dockerfile, args: {SERVICE: appointment-service}}
+    container_name: mf-appointment
+    environment:
+      <<: *java-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/appointment_db
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  record-service:
+    <<: *java-common
+    build: {context: ., dockerfile: infra/docker/java.Dockerfile, args: {SERVICE: record-service}}
+    container_name: mf-record
+    environment:
+      <<: *java-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/record_db
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  gateway:
+    <<: *java-common
+    build: {context: ., dockerfile: infra/docker/java.Dockerfile, args: {SERVICE: gateway}}
+    container_name: mf-gateway
+    ports:
+      - "8080:8080"                            # 唯一对外的业务入口
+    environment:
+      JWT_SECRET: ${JWT_SECRET}
+      USER_SERVICE_URL: http://user-service:8082
+      APPOINTMENT_SERVICE_URL: http://appointment-service:8081
+      RECORD_SERVICE_URL: http://record-service:8083
+      TRIAGE_SERVICE_URL: http://triage-agent:8001
+      RISK_SERVICE_URL: http://risk-service:8003
+    depends_on: [user-service, appointment-service, record-service]
+
+  # ---------------- Python 服务 ----------------
+  triage-agent:
+    <<: *python-common
+    build: {context: ., dockerfile: infra/docker/python.Dockerfile, args: {SERVICE: triage-agent}}
+    container_name: mf-triage
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      LLM_BASE_URL: http://host.docker.internal:11434/v1
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
+      GATEWAY_URL: http://gateway:8080
+
+  extractor-worker:
+    <<: *python-common
+    build: {context: ., dockerfile: infra/docker/python.Dockerfile, args: {SERVICE: extractor-service}}
+    container_name: mf-extractor
+    command: ["python", "-m", "app.worker"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      LLM_BASE_URL: http://host.docker.internal:11434/v1
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
+    depends_on: {kafka: {condition: service_healthy}}
+
+  risk-service:
+    <<: *python-common
+    build: {context: ., dockerfile: infra/docker/python.Dockerfile, args: {SERVICE: risk-service}}
+    container_name: mf-risk
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8003"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:29092
+      RECORD_SERVICE_URL: http://record-service:8083
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      RISK_DB_DSN: dbname=risk_db user=mediflow password=${POSTGRES_PASSWORD} host=postgres port=5432
+      MLFLOW_URI: postgresql+psycopg2://mediflow:${POSTGRES_PASSWORD}@postgres:5432/mlflow_db
+      MLFLOW_ARTIFACT_DIR: /app/mlartifacts
+      MODELS_DIR: /app/models
+    volumes:
+      - ./services/risk-service/models:/app/models:ro   # 本地兜底模型（训练后生成）
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+networks:
+  mediflow:
+
+volumes:
+  pgdata_full:
+  redisdata_full:
+  kafkadata_full:
