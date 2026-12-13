@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 最小权限：CI 只需要读代码
+permissions:
+  contents: read
+
+# 同一分支连续推送时，取消还在跑的旧任务，省时间
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python / ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false          # 一个服务失败不影响其他服务继续跑，方便一次看全
+      matrix:
+        service: [triage-agent, extractor-service, risk-service]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"                     # CI 用 3.12（依赖包的预编译版本最全）
+          cache: pip                                 # 缓存 pip 下载，后续运行更快
+          cache-dependency-path: services/${{ matrix.service }}/requirements.txt
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+      - name: 运行测试
+        run: pytest -v
+
+  java:
+    name: Java / ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [appointment-service, user-service, gateway, record-service]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven                               # 缓存 ~/.m2，避免每次重新下载依赖
+          cache-dependency-path: services/${{ matrix.service }}/pom.xml
+      - name: 编译、测试、打包
+        run: mvn -B -ntp verify
