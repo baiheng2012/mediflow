@@ -14,6 +14,8 @@ from app.drift import compute_drift, overall_status
 from app.explain import predict_with_explanation
 from app.features import count_available
 from app.model_store import load_bundle
+from prometheus_client import make_asgi_app
+
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("risk")
@@ -44,6 +46,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="MediFlow Risk Service", version="0.1.0", lifespan=lifespan)
+app.mount("/metrics", make_asgi_app())
 
 
 def _need_model():

@@ -1,5 +1,5 @@
-server:
-  port: 8080                       # 网关是唯一对外入口
+#server:
+#  port: 8080                       # 网关是唯一对外入口
 
 spring:
   application:
@@ -32,3 +32,13 @@ spring:
 # 必须与 user-service 的 jwt.secret 完全一致，否则验签永远失败
 jwt:  
   secret: ${JWT_SECRET:mediflow-dev-secret-key-change-me-0123456789}
+management:
+  server:
+    port: 8089
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}

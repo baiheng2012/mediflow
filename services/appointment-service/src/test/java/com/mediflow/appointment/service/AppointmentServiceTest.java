@@ -23,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 /**
  * 预约核心流程单元测试。Redis 层（StockService）、数据库层（Repository）、事务管理器都用替身，
@@ -36,7 +37,7 @@ class AppointmentServiceTest {
     private final StockService stock = mock(StockService.class);
     private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
     private final AppointmentService service =
-            new AppointmentService(scheduleRepo, appointmentRepo, stock, txManager);
+            new AppointmentService(scheduleRepo, appointmentRepo, stock, txManager, new SimpleMeterRegistry());
 
     @BeforeEach
     void setUp() {

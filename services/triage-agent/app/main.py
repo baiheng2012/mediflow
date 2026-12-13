@@ -9,6 +9,8 @@ import uuid
 import openai
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+from prometheus_client import Counter, make_asgi_app
+
 
 from app.agent import TriageAgent
 from app.config import settings
@@ -18,6 +20,11 @@ from app.session import SessionStore
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(title="MediFlow Triage Agent", version="0.1.0")
+# 业务指标
+CHAT_TOTAL = Counter("mediflow_triage_chat_total", "分诊对话次数", ["outcome"])   # emergency / normal
+RED_FLAG_TOTAL = Counter("mediflow_triage_red_flag_total", "红旗规则命中次数", ["category"])
+app.mount("/metrics", make_asgi_app())       # Prometheus 抓取入口
+
 store = SessionStore()
 agent = TriageAgent(LLMClient(settings.llm_base_url, settings.llm_api_key, settings.llm_model,
                               settings.llm_temperature, settings.llm_timeout))
@@ -62,6 +69,9 @@ def chat(req: ChatRequest,
             raise HTTPException(503, "无法连接 LLM 服务，请确认 Ollama 正在运行")
         except openai.OpenAIError as e:
             raise HTTPException(502, f"LLM 调用失败：{type(e).__name__}")
+    CHAT_TOTAL.labels("emergency" if result.emergency else "normal").inc()
+    for c in result.red_flags:
+        RED_FLAG_TOTAL.labels(c).inc()
 
     return ChatResponse(session_id=session_id, reply=result.reply, emergency=result.emergency,
                         red_flags=result.red_flags, tool_calls=result.tool_calls,

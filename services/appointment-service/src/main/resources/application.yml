@@ -23,3 +23,16 @@ spring:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html        # 文档页面：http://localhost:8081/swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus      # 只暴露这两个，不要暴露全部端点
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}    # 所有指标带上服务名，Grafana 里按它筛选

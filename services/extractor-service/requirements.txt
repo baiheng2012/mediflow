@@ -2,3 +2,4 @@ confluent-kafka>=2.3
 openai>=1.40
 pydantic>=2.6
 pytest>=8.0
+prometheus-client>=0.20

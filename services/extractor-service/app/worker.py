@@ -17,7 +17,8 @@ from confluent_kafka import Consumer, Producer
 from app.config import settings
 from app.fhir_mapper import build_bundle
 from app.llm_extractor import LLMExtractor, build_extractor
-
+from prometheus_client import Counter, start_http_server
+EXTRACT_TOTAL = Counter("mediflow_extract_total", "病历抽取结果", ["result"])   # ok / failed / invalid
 logger = logging.getLogger("worker")
 
 
@@ -72,6 +73,7 @@ def handle_message(raw: bytes, extractor: LLMExtractor, publisher: Publisher) ->
         logger.error("非法消息，进入死信：%s", e)
         publisher.send(settings.topic_dlq, "invalid",
                        {"original": {}, "error": f"消息格式非法：{e}", "attempts": 0})
+        EXTRACT_TOTAL.labels("invalid").inc()
         return
 
     record_id = event["recordId"]
@@ -81,6 +83,7 @@ def handle_message(raw: bytes, extractor: LLMExtractor, publisher: Publisher) ->
         try:
             result = process_event(event, extractor)
             publisher.send(settings.topic_out, event["patientId"], result)
+            EXTRACT_TOTAL.labels("ok").inc()
             logger.info("record %s 抽取完成（%d 个资源，%d 条警告）", record_id,
                         len(result["bundle"]["entry"]), len(result["warnings"]))
             return
@@ -94,10 +97,12 @@ def handle_message(raw: bytes, extractor: LLMExtractor, publisher: Publisher) ->
     publisher.send(settings.topic_dlq, event["patientId"], {
         "original": {"recordId": event["recordId"], "patientId": event["patientId"]},
         "error": str(last_err)[:300], "attempts": settings.max_attempts})
+    EXTRACT_TOTAL.labels("failed").inc()
     logger.error("record %s 已送入死信队列", record_id)
 
 
 def run() -> None:
+    start_http_server(8002)      # 在 8002 端口暴露 /metrics    
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     extractor = build_extractor()
     publisher = Publisher(settings.kafka_bootstrap)

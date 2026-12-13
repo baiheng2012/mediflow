@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import java.util.List;
 
@@ -27,15 +28,18 @@ public class AppointmentService {
     private final AppointmentRepository appointmentRepo;
     private final StockService stockService;
     private final TransactionTemplate tx;
+    private final MeterRegistry metrics;
 
     public AppointmentService(ScheduleRepository scheduleRepo,
                               AppointmentRepository appointmentRepo,
                               StockService stockService,
-                              PlatformTransactionManager txManager) {
+                              PlatformTransactionManager txManager,
+                              MeterRegistry metrics) {
         this.scheduleRepo = scheduleRepo;
         this.appointmentRepo = appointmentRepo;
         this.stockService = stockService;
         this.tx = new TransactionTemplate(txManager);
+        this.metrics = metrics;    
     }
 
     /**
@@ -61,12 +65,32 @@ public class AppointmentService {
         }
 
         // ② 数据库事务落库；任何异常都要补偿 Redis，否则会"少卖"（Redis 扣了但数据库没记录）
+        //try {
+        //    return tx.execute(status -> persistBooking(scheduleId, patientId));
+        //} catch (RuntimeException e) {
+        //    stockService.release(scheduleId, patientId);
+        //    throw e;
+        //}
+
+        if (r == StockService.ALREADY_BOOKED) {
+            metrics.counter("mediflow_booking_total", "result", "duplicate").increment();
+            throw new BizException(HttpStatus.CONFLICT, "您已预约过该号源");
+        }
+        if (r != StockService.OK) {
+            metrics.counter("mediflow_booking_total", "result", "sold_out").increment();
+            throw new BizException(HttpStatus.CONFLICT, "号源已满");
+        }
         try {
-            return tx.execute(status -> persistBooking(scheduleId, patientId));
+            Appointment saved = tx.execute(status -> persistBooking(scheduleId, patientId));
+            metrics.counter("mediflow_booking_total", "result", "success").increment();
+            return saved;
         } catch (RuntimeException e) {
+            metrics.counter("mediflow_booking_total", "result", "db_rollback").increment();
             stockService.release(scheduleId, patientId);
             throw e;
         }
+
+
     }
 
     /** 数据库事务体：扣减库存 + 写预约记录（在 TransactionTemplate 中执行） */

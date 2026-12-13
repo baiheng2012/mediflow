@@ -8,9 +8,10 @@ from app import db
 from app.config import settings
 from app.explain import predict_with_explanation
 from app.features import build_features, count_available
+from prometheus_client import Counter
 
 logger = logging.getLogger(__name__)
-
+RISK_ASSESS_TOTAL = Counter("mediflow_risk_assessment_total", "风险评估次数", ["level"])
 
 def fetch_latest_observations(patient_id: int, http: httpx.Client | None = None) -> dict:
     """调用 record-service 内部接口，返回 {LOINC编码: {"value":..., "unit":..., "effectiveAt":...}}"""
@@ -40,4 +41,5 @@ def process_event(raw: bytes, bundle, http: httpx.Client | None = None) -> None:
         logger.info("患者 %s 有效指标不足，跳过评估", patient_id)
         return
     db.upsert_assessment(patient_id, record_id, result, result["features"])
+    RISK_ASSESS_TOTAL.labels(result["risk_level"]).inc()    
     logger.info("患者 %s 风险评估完成：概率 %.3f（%s）", patient_id, result["probability"], result["risk_level"])
