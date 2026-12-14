@@ -1,0 +1,80 @@
+# 大数据栈：HDFS + Spark(standalone) + HiveServer2
+# 启动：docker compose -p mediflow-bd -f docker-compose.bigdata.yml up -d
+# 端口都只绑定本机。8090 是 Spark Master UI（避开网关的 8080）。
+
+x-hadoop-env: &hadoop-env
+  # apache/hadoop 镜像会把 "文件名_配置项" 形式的环境变量写进对应的 xml 配置文件
+  CORE-SITE.XML_fs.defaultFS: hdfs://namenode:9000
+  HDFS-SITE.XML_dfs.namenode.rpc-address: namenode:9000
+  HDFS-SITE.XML_dfs.replication: "1"                  # 单机只有 1 个 DataNode，副本数只能是 1
+  HDFS-SITE.XML_dfs.permissions.enabled: "false"      # 仅演示：生产环境必须开启权限
+
+services:
+  namenode:
+    image: apache/hadoop:3.3.6
+    container_name: bd-namenode
+    hostname: namenode
+    user: root
+    command: ["bash", "-c", "[ -d /tmp/hadoop-root/dfs/name/current ] || hdfs namenode -format -force; hdfs namenode"]
+    environment: *hadoop-env
+    ports:
+      - "127.0.0.1:9870:9870"
+    mem_limit: 1536m
+    networks: [bigdata]
+
+  datanode:
+    image: apache/hadoop:3.3.6
+    container_name: bd-datanode
+    hostname: datanode
+    user: root
+    command: ["hdfs", "datanode"]
+    environment: *hadoop-env
+    depends_on: [namenode]
+    mem_limit: 1g
+    networks: [bigdata]
+
+  spark-master:
+    image: apache/spark:3.5.1
+    container_name: bd-spark-master
+    hostname: spark-master
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master",
+              "--host", "spark-master", "--port", "7077", "--webui-port", "8080"]
+    volumes:
+      - ./bigdata/jobs:/jobs:ro
+      - ./bigdata/work:/work
+    ports:
+      - "127.0.0.1:8090:8080"
+    mem_limit: 1g
+    networks: [bigdata]
+
+  spark-worker:
+    image: apache/spark:3.5.1
+    container_name: bd-spark-worker
+    hostname: spark-worker
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077"]
+    environment:
+      SPARK_WORKER_CORES: "4"
+      SPARK_WORKER_MEMORY: 4g
+    depends_on: [spark-master]
+    mem_limit: 6g
+    networks: [bigdata]
+
+  hive-server:
+    image: apache/hive:4.0.0
+    container_name: bd-hive
+    hostname: hive-server
+    environment:
+      SERVICE_NAME: hiveserver2                        # 内嵌元数据服务（Derby）的 HiveServer2
+    volumes:
+      - ./infra/hive/hive-site.xml:/opt/hive/conf/hive-site.xml:ro
+      - ./bigdata/work:/work
+    ports:
+      - "127.0.0.1:10010:10000"                        # JDBC / beeline
+      - "127.0.0.1:10012:10002"                        # HiveServer2 Web UI
+    depends_on: [namenode]
+    mem_limit: 3g
+    networks: [bigdata]
+
+networks:
+  bigdata:

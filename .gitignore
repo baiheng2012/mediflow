@@ -14,3 +14,6 @@ dist/
 *.pyc
 .DS_Store
 .env.local
+bigdata/data/
+bigdata/synthea/
+bigdata/work/
