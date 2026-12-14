@@ -28,8 +28,8 @@ class Settings:
     # ---- MLflow（元数据存 Postgres，模型文件存本地目录）----
     mlflow_uri: str = _env("MLFLOW_URI", "postgresql+psycopg2://mediflow:mediflow123@localhost:5432/mlflow_db")
     mlflow_artifact_dir: str = _env("MLFLOW_ARTIFACT_DIR", str(BASE_DIR / "mlartifacts"))
-    experiment_name: str = "diabetes-risk"
-    model_name: str = "diabetes-risk"
+    experiment_name: str = _env("EXPERIMENT_NAME", "diabetes-risk")
+    model_name: str = _env("MODEL_NAME", "diabetes-risk")
     champion_alias: str = "champion"          # 线上使用的模型别名
 
     # ---- 本地兜底（MLflow 不可用时从这里加载）----
