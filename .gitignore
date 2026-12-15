@@ -18,3 +18,4 @@ bigdata/data/
 bigdata/synthea/
 bigdata/work/
 services/risk-service/models_synthea/
+bigdata/mapreduce/target/

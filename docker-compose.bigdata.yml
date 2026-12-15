@@ -30,7 +30,7 @@ services:
     command: ["hdfs", "datanode"]
     environment: *hadoop-env
     depends_on: [namenode]
-    mem_limit: 1g
+    mem_limit: 2g
     networks: [bigdata]
 
   spark-master:
@@ -45,7 +45,7 @@ services:
     ports:
       - "127.0.0.1:8090:8080"
     mem_limit: 1g
-    networks: [bigdata]
+    networks: [bigdata, mainstack]
 
   spark-worker:
     image: apache/spark:3.5.1
@@ -58,7 +58,7 @@ services:
       SPARK_WORKER_MEMORY: 4g
     depends_on: [spark-master]
     mem_limit: 6g
-    networks: [bigdata]
+    networks: [bigdata, mainstack]
 
   hive-server:
     image: apache/hive:4.0.0
@@ -78,3 +78,6 @@ services:
 
 networks:
   bigdata:
+  mainstack:
+    external: true
+    name: mediflow_mediflow      # 主栈 compose 的网络名
